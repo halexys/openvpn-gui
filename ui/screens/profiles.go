@@ -13,7 +13,6 @@ import (
 
 	store "openvpn-gui/internal/storage"
 	"openvpn-gui/internal/config"
-	"openvpn-gui/internal/vpn"
 )
 
 // generateID creates a simple time-based ID string.
@@ -62,13 +61,6 @@ func (s *ProfilesScreen) build() fyne.CanvasObject {
 	s.list.OnUnselected = func(_ widget.ListItemID) { s.selected = -1 }
 
 	addBtn := widget.NewButton("Add", func() { s.showDialog(nil) })
-	setupSudoBtn := widget.NewButton("⚙ Setup privilegios (una vez)", func() {
-		if err := vpn.InstallPolkitPolicy(); err != nil {
-			dialog.ShowError(err, s.window)
-		} else {
-			dialog.ShowInformation("Listo", "Polkit policy instalada.\nOpenVPN correrá sin pedir contraseña.", s.window)
-		}
-	})
 	editBtn := widget.NewButton("Edit", func() {
 		if s.selected < 0 || s.selected >= len(s.store.Data.Profiles) {
 			dialog.ShowInformation("No selection", "Tap a profile in the list to edit it.", s.window)
@@ -94,7 +86,7 @@ func (s *ProfilesScreen) build() fyne.CanvasObject {
 		}, s.window)
 	})
 
-	buttons := container.NewHBox(addBtn, editBtn, deleteBtn, setupSudoBtn)
+	buttons := container.NewHBox(addBtn, editBtn, deleteBtn)
 	return container.NewBorder(nil, buttons, nil, nil, s.list)
 }
 

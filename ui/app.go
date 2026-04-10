@@ -14,6 +14,7 @@ import (
 // Run initialises the application and starts the event loop.
 func Run() {
 	a := app.NewWithID("com.openvpn-gui")
+	a.Settings().SetTheme(&darkTheme{})
 	w := a.NewWindow("OpenVPN GUI — Desconectado")
 	w.Resize(fyne.NewSize(700, 540))
 

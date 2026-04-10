@@ -110,10 +110,10 @@ func (h *HomeScreen) build() fyne.CanvasObject {
 	h.statusLabel = widget.NewLabel("Disconnected")
 	h.timerLabel = widget.NewLabel("00:00:00")
 
-	h.rxRateLabel = widget.NewLabel("RX: 0 B/s")
-	h.txRateLabel = widget.NewLabel("TX: 0 B/s")
-	h.rxTotalLabel = widget.NewLabel("RX: Total: 0 B")
-	h.txTotalLabel = widget.NewLabel("TX: Total: 0 B")
+	h.rxRateLabel = widget.NewLabel("↓ 0 B/s")
+	h.txRateLabel = widget.NewLabel("↑ 0 B/s")
+	h.rxTotalLabel = widget.NewLabel("↓ Total: 0 B")
+	h.txTotalLabel = widget.NewLabel("↑ Total: 0 B")
 
 	statsRow := container.NewHBox(
 		h.rxRateLabel, h.txRateLabel, h.rxTotalLabel, h.txTotalLabel,
@@ -305,10 +305,10 @@ func (h *HomeScreen) handleByteCount(ev vpn.VPNEvent) {
 	h.totalRx = ev.RxBytes
 	h.totalTx = ev.TxBytes
 
-	h.rxRateLabel.SetText("RX: " + formatSpeed(rxDelta))
-	h.txRateLabel.SetText("TX: " + formatSpeed(txDelta))
-	h.rxTotalLabel.SetText("RX: Total: " + formatBytes(h.totalRx))
-	h.txTotalLabel.SetText("TX: Total: " + formatBytes(h.totalTx))
+	h.rxRateLabel.SetText("↓ " + formatSpeed(rxDelta))
+	h.txRateLabel.SetText("↑ " + formatSpeed(txDelta))
+	h.rxTotalLabel.SetText("↓ Total: " + formatBytes(h.totalRx))
+	h.txTotalLabel.SetText("↑ Total: " + formatBytes(h.totalTx))
 }
 
 func (h *HomeScreen) setDisconnected() {
@@ -319,10 +319,10 @@ func (h *HomeScreen) setDisconnected() {
 	h.connectBtn.Enable()
 	h.statusLabel.SetText("Disconnected")
 	h.timerLabel.SetText("00:00:00")
-	h.rxRateLabel.SetText("RX: 0 B/s")
-	h.txRateLabel.SetText("TX: 0 B/s")
-	h.rxTotalLabel.SetText("RX: Total: 0 B")
-	h.txTotalLabel.SetText("TX: Total: 0 B")
+	h.rxRateLabel.SetText("↓ 0 B/s")
+	h.txRateLabel.SetText("↑ 0 B/s")
+	h.rxTotalLabel.SetText("↓ Total: 0 B")
+	h.txTotalLabel.SetText("↑ Total: 0 B")
 	h.lastRx = 0
 	h.lastTx = 0
 	h.totalRx = 0
