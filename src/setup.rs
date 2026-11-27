@@ -101,4 +101,15 @@ pub fn write_desktop_entry() {
             icon.display()
         ),
     );
+    // start with the session, hidden in the tray; it never connects by itself unless the
+    // user turns on "conectar al iniciar"
+    let auto = Path::new(&home).join(".config/autostart");
+    let _ = fs::create_dir_all(&auto);
+    let _ = fs::write(
+        auto.join("openvpn-gui.desktop"),
+        format!(
+            "[Desktop Entry]\nType=Application\nName=OpenVPN GUI\nExec={INSTALLED} --tray\nIcon={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+            icon.display()
+        ),
+    );
 }

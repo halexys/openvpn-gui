@@ -3,6 +3,17 @@
 Cliente OpenVPN para Linux con perfiles, proxies HTTP (Basic / NTLM) y bandeja.
 Tauri 2 + Rust: **un único ejecutable**. Usa el `openvpn` del sistema (no se empaqueta).
 
+## Instalar
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/halexys/openvpn-gui/main/install.sh | sh
+```
+
+Descarga el binario de la última versión, pide la contraseña una vez y lo deja en el menú de
+aplicaciones. Arranca con la sesión, oculto en la bandeja, **sin conectarse solo** (eso se activa en
+Ajustes → "Conectar al iniciar"). También puedes bajar el binario a mano desde
+[Releases](https://github.com/halexys/openvpn-gui/releases/latest) y ejecutarlo.
+
 ## Requisitos
 
 - `openvpn` ≥ 2.6 (probado con 2.7) — `sudo apt install openvpn`
