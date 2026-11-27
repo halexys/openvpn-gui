@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVPN</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-proxy" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 12h3M14 12h3"/><rect x="10" y="9" width="4" height="6" rx="1"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></symbol>
+</svg>
+
+<!-- ============ main ============ -->
+<main id="v-main" class="view">
+  <header class="top">
+    <div class="brand"><svg class="ic brand-ic"><use href="#i-shield"/></svg>OPENVPN</div>
+    <div class="top-actions">
+      <button class="icon-btn" id="b-log" aria-label="Log"><svg class="ic"><use href="#i-log"/></svg></button>
+      <button class="icon-btn" id="b-settings" aria-label="Perfiles y ajustes"><svg class="ic"><use href="#i-sliders"/></svg></button>
+    </div>
+  </header>
+
+  <div id="strip" class="strip" hidden>
+    <svg class="ic"><use href="#i-alert"/></svg>
+    <span id="strip-text"></span>
+    <button id="strip-btn" class="strip-btn" hidden></button>
+  </div>
+
+  <section class="hero">
+    <button id="ring" class="ring" aria-label="Conectar">
+      <svg viewBox="0 0 196 196" class="ring-svg" aria-hidden="true">
+        <circle cx="98" cy="98" r="90" class="ring-track"/>
+        <circle cx="98" cy="98" r="90" class="ring-arc" id="ring-arc"/>
+        <circle cx="98" cy="98" r="72" class="ring-core"/>
+      </svg>
+      <svg class="ring-power" aria-hidden="true"><use href="#i-power"/></svg>
+    </button>
+    <div id="phase" class="phase">Desconectado</div>
+    <div id="sub" class="sub mono"></div>
+    <div id="ip" class="ip mono"></div>
+  </section>
+
+  <section id="stats" class="stats">
+    <div class="stat">
+      <div class="stat-h down"><svg class="ic"><use href="#i-down"/></svg>BAJADA</div>
+      <div class="stat-v mono"><span id="rx-rate">0</span><small id="rx-unit"> B/s</small></div>
+      <div class="stat-t mono" id="rx-tot">Σ 0 B</div>
+    </div>
+    <div class="stat">
+      <div class="stat-h upl"><svg class="ic"><use href="#i-up"/></svg>SUBIDA</div>
+      <div class="stat-v mono"><span id="tx-rate">0</span><small id="tx-unit"> B/s</small></div>
+      <div class="stat-t mono" id="tx-tot">Σ 0 B</div>
+    </div>
+  </section>
+
+  <div class="grow"></div>
+
+  <footer class="chips">
+    <button class="chip" id="chip-profile">
+      <svg class="ic chip-ic accent-ic"><use href="#i-shield"/></svg>
+      <span id="chip-profile-name" class="chip-name">—</span>
+      <svg class="ic chev"><use href="#i-chev"/></svg>
+    </button>
+    <button class="chip" id="chip-proxy">
+      <svg class="ic chip-ic proxy-ic"><use href="#i-proxy"/></svg>
+      <span id="chip-proxy-name" class="chip-name">Directo</span>
+      <span id="chip-proxy-kind" class="chip-kind mono"></span>
+      <svg class="ic chev"><use href="#i-chev"/></svg>
+    </button>
+  </footer>
+</main>
+
+<!-- ============ log ============ -->
+<section id="v-log" class="view" hidden>
+  <header class="top">
+    <button class="icon-btn" data-back aria-label="Volver"><svg class="ic"><use href="#i-back"/></svg></button>
+    <span class="title">Log</span>
+    <button class="icon-btn push" id="b-copy" aria-label="Copiar log"><svg class="ic"><use href="#i-copy"/></svg></button>
+  </header>
+  <pre id="log" class="log mono"></pre>
+</section>
+
+<!-- ============ settings ============ -->
+<section id="v-settings" class="view" hidden>
+  <header class="top">
+    <button class="icon-btn" data-back aria-label="Volver"><svg class="ic"><use href="#i-back"/></svg></button>
+    <span class="title">Ajustes</span>
+  </header>
+  <div class="scroll">
+    <div class="sec-h">
+      <div class="sec-t"><svg class="ic accent-ic"><use href="#i-shield"/></svg>PERFILES</div>
+      <button class="add add-green" id="b-import"><svg class="ic"><use href="#i-plus"/></svg>.ovpn</button>
+    </div>
+    <div id="profiles" class="cards"></div>
+
+    <div class="sec-h">
+      <div class="sec-t"><svg class="ic proxy-ic"><use href="#i-proxy"/></svg>PROXIES</div>
+      <button class="add add-purple" id="b-add-proxy"><svg class="ic"><use href="#i-plus"/></svg>proxy</button>
+    </div>
+    <div id="proxies" class="cards"></div>
+
+    <div class="toggles">
+      <label class="tg"><svg class="ic down"><use href="#i-globe"/></svg><span>DNS por el túnel <small class="mono">1.1.1.1 · 8.8.8.8</small></span><input type="checkbox" id="s-dns"></label>
+      <label class="tg"><svg class="ic amber"><use href="#i-retry"/></svg><span>Reconectar solo</span><input type="checkbox" id="s-retry"></label>
+      <label class="tg"><svg class="ic muted"><use href="#i-screen"/></svg><span>Conectar al abrir</span><input type="checkbox" id="s-auto"></label>
+    </div>
+
+    <div class="sys">
+      <button class="sys-btn" id="b-install"><svg class="ic"><use href="#i-key"/></svg><span id="install-text">Conectar sin contraseña</span></button>
+      <button class="sys-btn danger" id="b-quit"><svg class="ic"><use href="#i-exit"/></svg>Salir</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ sheet (pickers and editors) ============ -->
+<div id="sheet-bg" class="sheet-bg" hidden></div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
