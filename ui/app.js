@@ -183,7 +183,7 @@ $("b-copy").onclick = async () => {
 // ---------- sheet ----------
 function openSheet(...kids) {
   const s = $("sheet");
-  s.replaceChildren(...kids);
+  s.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
   s.hidden = false; $("sheet-bg").hidden = false;
   const f = s.querySelector("input, select, button");
   if (f) f.focus();
