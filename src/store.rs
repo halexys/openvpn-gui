@@ -39,11 +39,13 @@ pub struct Settings {
     pub dns_override: bool,
     pub auto_reconnect: bool,
     pub connect_on_start: bool,
+    /// turn the Wi-Fi access point on when the VPN connects (and off when the user cuts it)
+    pub ap_with_vpn: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { dns_override: true, auto_reconnect: true, connect_on_start: false }
+        Settings { dns_override: true, auto_reconnect: true, connect_on_start: false, ap_with_vpn: false }
     }
 }
 
@@ -55,6 +57,8 @@ pub struct Data {
     pub last_profile_id: String,
     pub last_proxy_id: String,
     pub settings: Settings,
+    /// names the user gave to access-point clients, by MAC
+    pub client_names: std::collections::HashMap<String, String>,
 }
 
 fn path() -> PathBuf {

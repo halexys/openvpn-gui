@@ -149,3 +149,58 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--green); cu
 .file-btn { height: 44px; border: 1px dashed var(--line); border-radius: 10px; background: transparent; color: var(--fg); font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 
 .toast { position: fixed; left: 20px; right: 20px; bottom: 84px; z-index: 20; background: #1C2633; border-radius: 12px; padding: 12px 14px; font-size: 14px; text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+
+/* access point */
+:root { --teal: #36D1C4; }
+.ap-ic { color: var(--teal); }
+.ap-card { margin-top: 12px; display: flex; align-items: center; gap: 4px; background: #0F2423; border: 1px solid #1E4A46; border-radius: 14px; padding: 4px 12px 4px 4px; flex: none; }
+.ap-card.off { background: var(--panel); border-color: transparent; }
+.ap-card.off .ap-ic { color: var(--muted); }
+.ap-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: transparent; padding: 8px 10px; border-radius: 10px; text-align: left; }
+.ap-open:hover { background: rgba(255,255,255,.04); }
+.ap-open .ic { width: 26px; height: 26px; }
+.ap-txt { display: flex; flex-direction: column; min-width: 0; }
+.ap-name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-sub { font-size: 12px; color: #8FD9D1; }
+.ap-card.off .ap-sub { color: var(--muted); }
+.switch { width: 50px; height: 28px; border: 0; border-radius: 14px; background: #2A3442; position: relative; flex: none; padding: 0; transition: background .2s; }
+.switch span { position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #C4CCD6; transition: left .2s, background .2s; }
+.switch[aria-checked="true"] { background: var(--teal); }
+.switch[aria-checked="true"] span { left: 25px; background: var(--bg); }
+.switch:disabled { opacity: .5; cursor: wait; }
+body.has-ap .ring, body.has-ap .ring-svg { width: 160px; height: 160px; }
+body.has-ap .ring-power { left: 54px; top: 54px; width: 52px; height: 52px; }
+body.has-ap .hero { margin-top: 6px; }
+body.has-ap .phase { margin-top: 10px; font-size: 28px; }
+body.has-ap .stats { margin-top: 12px; }
+.net { margin-top: 8px; background: #0F2423; border: 1px solid #1E4A46; border-radius: 14px; padding: 10px 6px 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+.net-row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.net-ssid { font-size: 18px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.net-band { margin-left: auto; margin-right: 8px; font-size: 11px; color: #8FD9D1; }
+.net-row.pw { color: #8FD9D1; font-size: 13px; }
+.net-row.pw .ic { width: 16px; height: 16px; }
+.net-row.pw .icon-btn { width: 40px; height: 34px; color: #8FD9D1; }
+.net-row.pw .icon-btn .ic { width: 18px; height: 18px; }
+.net-vpn { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--green); padding: 4px 0 2px; }
+.net-vpn .ic { width: 14px; height: 14px; }
+.net-vpn.no { color: #FFCB7A; }
+.ap-off { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 0; }
+.ap-off-t { font-size: 28px; font-weight: 700; color: var(--muted); }
+.ap-btn { flex: none; width: 180px; background: var(--teal); color: #04201D; }
+.ap-sum { display: flex; align-items: flex-end; gap: 16px; margin: 16px 0 12px; }
+.ap-count { display: flex; flex-direction: column; }
+.ap-count span { font-size: 40px; font-weight: 600; line-height: 1; }
+.ap-count small { font-size: 12px; color: var(--muted); }
+.ap-tot { display: flex; flex-direction: column; font-size: 15px; }
+.ap-rate { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; white-space: pre-line; }
+.client { background: var(--panel); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border: 0; text-align: left; width: 100%; }
+.client:hover { background: #172230; }
+.client.gone { background: transparent; border: 1px dashed var(--line); padding: 10px 14px; color: var(--dim); flex-direction: row; align-items: center; }
+.client-h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.client-h .name { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-h .sig { margin-left: auto; flex: none; }
+.bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.bar div { height: 6px; background: var(--blue); border-radius: 3px; }
+.client-f { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.client-f .r { margin-left: auto; }
+.client.gone .r { margin-left: auto; font-size: 12px; }

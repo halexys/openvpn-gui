@@ -9,6 +9,9 @@ const LOG_MAX = 500;
 let snap = { phase: "idle" };
 let data = { profiles: [], proxies: [], settings: {} };
 let sys = { installed: false, outdated: false, others: [] };
+let ap = { available: false, active: false, clients: [] };
+let apCfg = null;   // { configured, ssid, password, band } — read when the AP view opens
+let showPw = false;
 let logLines = [];
 
 // ---------- small DOM helper (text only, never innerHTML with data) ----------
@@ -128,7 +131,8 @@ document.addEventListener("visibilitychange", tick);
 function applyView(v) {
   snap = v.snap; data = v.data;
   sys = { installed: v.installed, outdated: v.outdated, others: v.others };
-  renderSnap(); renderChips(); renderSettings(); tick();
+  if (v.ap) ap = v.ap;
+  renderSnap(); renderChips(); renderSettings(); renderAp(); tick();
 }
 
 $("ring").onclick = () => {
@@ -140,8 +144,9 @@ $("ring").onclick = () => {
 
 // ---------- views ----------
 function openView(name) {
-  for (const v of ["main", "log", "settings"]) $("v-" + v).hidden = v !== name;
+  for (const v of ["main", "log", "settings", "ap"]) $("v-" + v).hidden = v !== name;
   if (name === "log") loadLog();
+  if (name === "ap") loadApConfig();
 }
 document.querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => openView("main")));
 $("b-log").onclick = () => openView("log");
@@ -236,12 +241,14 @@ function renderSettings() {
   $("s-dns").checked = !!s.dns_override;
   $("s-retry").checked = !!s.auto_reconnect;
   $("s-auto").checked = !!s.connect_on_start;
+  $("s-ap").checked = !!s.ap_with_vpn;
+  $("tg-ap").hidden = !ap.available;
   const ib = $("b-install");
   ib.classList.toggle("ok", sys.installed && !sys.outdated);
   $("install-text").textContent = sys.outdated ? "Instalar versión nueva" : sys.installed ? "Sin contraseña ✓" : "Conectar sin contraseña";
 }
 
-for (const [id, key] of [["s-dns", "dns_override"], ["s-retry", "auto_reconnect"], ["s-auto", "connect_on_start"]]) {
+for (const [id, key] of [["s-dns", "dns_override"], ["s-retry", "auto_reconnect"], ["s-auto", "connect_on_start"], ["s-ap", "ap_with_vpn"]]) {
   $(id).onchange = async (e) => {
     const settings = { ...data.settings, [key]: e.target.checked };
     applyView(await call("save_settings", { settings }));
@@ -355,11 +362,145 @@ function editProxy(p) {
 }
 $("b-add-proxy").onclick = () => editProxy(null);
 
+// ---------- access point ----------
+function ago(sec) {
+  if (sec < 60) return `${sec} s`;
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `${m} m`;
+  return `${Math.floor(m / 60)} h ${m % 60} m`;
+}
+function signalBars(dbm, online) {
+  // lit bars out of 4
+  const n = !online ? 0 : dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1;
+  const col = n >= 3 ? "#36D1C4" : "#FFB547";
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("width", "18"); s.setAttribute("height", "18"); s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("class", "sig"); s.setAttribute("role", "img"); s.setAttribute("aria-label", `Señal ${dbm} dBm`);
+  [[3, 15, 5], [8.5, 11, 9], [14, 7, 13], [19.5, 3, 17]].forEach(([x, y, hgt], i) => {
+    const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    r.setAttribute("x", x); r.setAttribute("y", y); r.setAttribute("width", "3"); r.setAttribute("height", hgt);
+    r.setAttribute("fill", i < n ? col : "#2A3442");
+    s.append(r);
+  });
+  return s;
+}
+const PHONE = /android|iphone|ipad|phone|galaxy|redmi|xiaomi|poco|pixel|moto|huawei|honor|oppo|vivo|realme|samsung|sm-/i;
+function clientName(c) { return (data.client_names || {})[c.mac] || c.host || c.mac; }
+function rate(b) { const [v, u] = bytes(b); return `${v} ${u}/s`; }
+
+function renderAp() {
+  document.body.classList.toggle("has-ap", !!ap.available);
+  $("ap-card").hidden = !ap.available;
+  $("tg-ap").hidden = !ap.available;
+  if (!ap.available) return;
+  const online = ap.clients.filter((c) => c.online);
+  for (const id of ["ap-switch", "ap-switch2"]) $(id).setAttribute("aria-checked", String(!!ap.active));
+  $("ap-card").classList.toggle("off", !ap.active);
+  $("ap-name").textContent = ap.active ? ap.ssid || "Punto de acceso" : "Punto de acceso";
+  $("ap-sub").textContent = !ap.active ? "apagado"
+    : `${online.length} ${online.length === 1 ? "cliente" : "clientes"}${ap.down_rate > 512 ? " · ↓ " + rate(ap.down_rate) : ""}`;
+
+  // detail view
+  $("ap-off").hidden = !!ap.active;
+  $("ap-on").hidden = !ap.active;
+  if (ap.active) $("net-ssid").textContent = ap.ssid || (apCfg && apCfg.ssid) || "—";
+  const vpnUp = snap.phase === "connected";
+  const nv = $("net-vpn");
+  nv.classList.toggle("no", !vpnUp);
+  nv.querySelector("span").textContent = vpnUp ? "los clientes salen por la VPN" : "sin VPN: los clientes salen directo";
+  nv.hidden = !ap.active;
+  if (!ap.active) return;
+  $("ap-n").textContent = online.length;
+  $("ap-down").textContent = "↓ " + bytes(ap.down).join(" ");
+  $("ap-up").textContent = "↑ " + bytes(ap.up).join(" ");
+  $("ap-rate").textContent = ap.down_rate + ap.up_rate > 512 ? `↓ ${rate(ap.down_rate)}\n↑ ${rate(ap.up_rate)}` : "";
+  const max = Math.max(1, ...ap.clients.map((c) => c.down));
+  $("ap-clients").replaceChildren(...(ap.clients.length ? ap.clients.map((c) => {
+    const name = clientName(c);
+    const ico = icon(PHONE.test(name + " " + c.host) ? "phone" : "laptop");
+    if (!c.online) {
+      return h("button", { class: "client gone", onclick: () => renameClient(c) }, ico, h("span", {}, name),
+        h("span", { class: "r mono" }, `↓ ${bytes(c.down).join(" ")} · hace ${ago(c.gone_secs)}`));
+    }
+    return h("button", { class: "client", onclick: () => renameClient(c) },
+      h("div", { class: "client-h" }, ico, h("span", { class: "name" }, name), signalBars(c.signal, c.online)),
+      h("div", { class: "bar" }, h("div", { style: `width:${Math.max(2, Math.round((c.down / max) * 100))}%` })),
+      h("div", { class: "client-f mono" },
+        h("span", { class: "down" }, "↓ " + bytes(c.down).join(" ")),
+        h("span", { class: "upl" }, "↑ " + bytes(c.up).join(" ")),
+        c.ip ? h("span", {}, c.ip) : null,
+        h("span", { class: "r" }, ago(c.connected_secs))));
+  }) : [h("div", { class: "empty" }, "Nadie conectado todavía")]));
+}
+
+async function apSet(on) {
+  for (const id of ["ap-switch", "ap-switch2", "ap-on-big"]) $(id).disabled = true;
+  try { ap = await invoke("ap_set", { on }); renderAp(); }
+  catch (e) { if (String(e) === "NOCONFIG") { openView("ap"); editNetwork(true); } else toast(String(e)); }
+  finally { for (const id of ["ap-switch", "ap-switch2", "ap-on-big"]) $(id).disabled = false; }
+}
+$("ap-switch").onclick = () => apSet(!ap.active);
+$("ap-switch2").onclick = () => apSet(!ap.active);
+$("ap-on-big").onclick = () => apSet(true);
+$("ap-open").onclick = () => openView("ap");
+
+async function loadApConfig() {
+  apCfg = await invoke("ap_config");
+  showPw = false;
+  renderNet();
+  renderAp();
+}
+function renderNet() {
+  const c = apCfg || {};
+  if (!ap.active) $("net-ssid").textContent = c.configured ? c.ssid : "Sin configurar";
+  $("net-band").textContent = c.band || "";
+  $("net-pw").textContent = !c.configured ? "—" : showPw ? (c.password || "(no se pudo leer)") : "••••••••";
+  $("net-eye").hidden = !c.configured;
+}
+$("net-eye").onclick = () => { showPw = !showPw; renderNet(); };
+$("net-edit").onclick = () => editNetwork(false);
+
+function editNetwork(creating) {
+  const c = apCfg || {};
+  const ssid = h("input", { value: c.ssid || "", maxlength: 32, spellcheck: "false" });
+  const pw = h("input", { value: c.password || "", maxlength: 63, autocomplete: "off", spellcheck: "false" });
+  const save = async () => {
+    try {
+      ap = await call("ap_save", { ssid: ssid.value.trim(), password: pw.value });
+      closeSheet();
+      await loadApConfig();
+      toast(c.configured ? "Guardado" : "Punto de acceso creado y encendido");
+    } catch {}
+  };
+  openSheet(
+    h("h2", {}, icon("wifi", "ap-ic"), c.configured ? "Red Wi-Fi" : "Crear punto de acceso"),
+    h("div", { class: "form" }, field("nombre de la red", ssid), field("clave (8 caracteres o más)", pw)),
+    creating && !c.configured ? h("div", { class: "note" }, "Se crea en NetworkManager y se enciende.") : null,
+    h("div", { class: "row" },
+      h("button", { class: "btn ghost", onclick: closeSheet }, "Cancelar"),
+      h("button", { class: "btn primary ap-btn", style: "flex:1;width:auto", onclick: save }, c.configured ? "Guardar" : "Crear")),
+  );
+}
+
+function renameClient(c) {
+  const name = h("input", { value: (data.client_names || {})[c.mac] || "", placeholder: c.host || c.mac, maxlength: 40 });
+  const save = async () => { try { applyView(await call("rename_client", { mac: c.mac, name: name.value })); closeSheet(); } catch {} };
+  openSheet(
+    h("h2", {}, icon(PHONE.test(clientName(c)) ? "phone" : "laptop"), clientName(c)),
+    h("div", { class: "note mono" }, [c.host, c.ip, c.mac].filter(Boolean).join(" · ")),
+    h("div", { class: "form" }, field("nombre", name)),
+    h("div", { class: "row" },
+      h("button", { class: "btn ghost", onclick: closeSheet }, "Cancelar"),
+      h("button", { class: "btn primary", onclick: save }, "Guardar")),
+  );
+}
+
 // ---------- events ----------
 listen("vpn", (e) => {
   const prev = snap.phase;
   snap = e.payload;
   renderSnap();
+  if (!$("v-ap").hidden) renderAp();
   if (prev !== snap.phase) {
     tick();
     // phase changed: other openvpn processes / install state may have changed too
@@ -367,6 +508,9 @@ listen("vpn", (e) => {
   }
 });
 listen("log", (e) => appendLog(e.payload));
-listen("data", (e) => { data = e.payload; renderChips(); renderSettings(); });
+listen("ap", (e) => { ap = e.payload; renderAp(); });
+listen("toast", (e) => toast(String(e.payload)));
+listen("ap-setup", () => { openView("ap"); editNetwork(true); });
+listen("data", (e) => { data = e.payload; renderChips(); renderSettings(); renderAp(); });
 
 invoke("get_state").then(applyView);

@@ -3,6 +3,7 @@
 // openvpn (`--kill-openvpn PID`).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ap;
 mod helper;
 mod ovpn;
 mod setup;
@@ -15,13 +16,17 @@ use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use store::{Data, Profile, Proxy, Settings};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 use vpn::{Notice, Request, Snapshot, Vpn};
 
 struct AppState {
     data: Mutex<Data>,
     vpn: Arc<Vpn>,
+    ap: ap::Ap,
+    ap_view: Mutex<ap::ApView>,
+    /// the access point was turned on by "encender con la VPN": turn it off with the VPN
+    ap_auto: std::sync::atomic::AtomicBool,
 }
 type Shared = Arc<AppState>;
 
@@ -34,10 +39,12 @@ struct View {
     installed: bool,
     outdated: bool,
     others: Vec<i32>,
+    ap: ap::ApView,
 }
 
 fn view(st: &AppState) -> View {
     View {
+        ap: st.ap_view.lock().unwrap().clone(),
         snap: st.vpn.snapshot(),
         data: st.data.lock().unwrap().clone(),
         installed: setup::installed(),
@@ -52,7 +59,8 @@ fn refresh_tray(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || {
         let snap = st.vpn.snapshot();
         let data = st.data.lock().unwrap().clone();
-        tray::refresh(&h, &snap, &data);
+        let ap = st.ap_view.lock().unwrap().clone();
+        tray::refresh(&h, &snap, &data, &ap);
     });
 }
 
@@ -74,6 +82,21 @@ pub fn on_tray_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
         },
         "down" => st.vpn.disconnect(),
         "quit" => quit(h.clone()),
+        "ap" => {
+            let on = !st.ap_view.lock().unwrap().active;
+            std::thread::spawn(move || {
+                if let Err(e) = ap_switch(&h, &st, on) {
+                    if e == "NOCONFIG" {
+                        // nothing configured yet: open the window on the access point view
+                        let h2 = h.clone();
+                        let _ = h.run_on_main_thread(move || tray::show_main(&h2));
+                        let _ = h.emit("ap-setup", ());
+                    } else {
+                        let _ = h.emit("toast", e);
+                    }
+                }
+            });
+        }
         p if p.starts_with("px:") => {
             let _ = select_proxy_inner(&st, &p[3..]);
             let _ = h.emit("data", st.data.lock().unwrap().clone());
@@ -90,6 +113,108 @@ fn quit(app: AppHandle) {
         st.vpn.shutdown(Duration::from_secs(6));
         app.exit(0);
     });
+}
+
+// ---------- access point ----------
+
+/// Turns the access point on/off (blocking: run off the main thread) and refreshes at once.
+fn ap_switch(app: &AppHandle, st: &AppState, on: bool) -> Result<(), String> {
+    st.ap_auto.store(false, std::sync::atomic::Ordering::SeqCst);
+    let r = ap::set_on(on);
+    ap_refresh(app, st);
+    r
+}
+
+fn ap_refresh(app: &AppHandle, st: &AppState) {
+    let v = st.ap.poll();
+    let changed_tray = {
+        let mut cur = st.ap_view.lock().unwrap();
+        let tray_changed = cur.active != v.active || cur.clients.iter().filter(|c| c.online).count() != v.clients.iter().filter(|c| c.online).count();
+        let changed = *cur != v;
+        *cur = v.clone();
+        if changed {
+            let _ = app.emit("ap", &v);
+        }
+        tray_changed
+    };
+    if changed_tray {
+        refresh_tray(app);
+    }
+}
+
+fn spawn_ap_poller(app: AppHandle, st: Shared) {
+    if !st.ap_view.lock().unwrap().available {
+        return;
+    }
+    std::thread::spawn(move || loop {
+        ap_refresh(&app, &st);
+        let active = st.ap_view.lock().unwrap().active;
+        std::thread::sleep(Duration::from_secs(if active { 2 } else { 4 }));
+    });
+}
+
+/// "Encender con la VPN": on when the tunnel comes up; off when the user ends it, but
+/// only if we were the ones who turned it on. Reconnects leave it alone.
+fn ap_follow_vpn(app: &AppHandle, prev: &str, phase: &str) {
+    let st = app.state::<Shared>().inner().clone();
+    let wanted = st.data.lock().unwrap().settings.ap_with_vpn;
+    let up = phase == "connected" && prev != "connected";
+    let down = matches!(phase, "idle" | "error") && !matches!(prev, "idle" | "error");
+    let h = app.clone();
+    if up && wanted && st.ap_view.lock().unwrap().available && !st.ap_view.lock().unwrap().active {
+        std::thread::spawn(move || match ap::set_on(true) {
+            Ok(()) => {
+                st.ap_auto.store(true, std::sync::atomic::Ordering::SeqCst);
+                ap_refresh(&h, &st);
+            }
+            Err(e) => {
+                let _ = h.emit("toast", format!("Punto de acceso: {}", if e == "NOCONFIG" { "configúralo primero".into() } else { e }));
+            }
+        });
+    } else if down && st.ap_auto.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        std::thread::spawn(move || {
+            let _ = ap::set_on(false);
+            ap_refresh(&h, &st);
+        });
+    }
+}
+
+#[tauri::command]
+async fn ap_set(app: AppHandle, on: bool) -> Result<ap::ApView, String> {
+    let st = app.state::<Shared>().inner().clone();
+    ap_switch(&app, &st, on)?;
+    let v = st.ap_view.lock().unwrap().clone();
+    Ok(v)
+}
+
+#[tauri::command]
+async fn ap_config() -> ap::ApConfig {
+    ap::config()
+}
+
+#[tauri::command]
+async fn ap_save(app: AppHandle, ssid: String, password: String) -> Result<ap::ApView, String> {
+    let st = app.state::<Shared>().inner().clone();
+    ap::save_config(&ssid, &password)?;
+    ap_refresh(&app, &st);
+    let v = st.ap_view.lock().unwrap().clone();
+    Ok(v)
+}
+
+#[tauri::command]
+fn rename_client(app: AppHandle, st: State<Shared>, mac: String, name: String) -> Result<View, String> {
+    {
+        let mut d = st.data.lock().unwrap();
+        let name = name.trim().chars().take(40).collect::<String>();
+        if name.is_empty() {
+            d.client_names.remove(&mac);
+        } else {
+            d.client_names.insert(mac, name);
+        }
+        d.save()?;
+        let _ = app.emit("data", d.clone());
+    }
+    Ok(view(&st))
 }
 
 // ---------- commands ----------
@@ -317,9 +442,7 @@ async fn kill_other(app: AppHandle, pid: i32) -> Result<View, String> {
 
 #[tauri::command]
 fn hide_window(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
-    }
+    tray::close_main(&app);
 }
 
 #[tauri::command]
@@ -399,6 +522,11 @@ fn main() {
             }
             Notice::State(s) => {
                 let _ = app.emit("vpn", &s);
+                static PHASE: Mutex<&'static str> = Mutex::new("idle");
+                let prev = std::mem::replace(&mut *PHASE.lock().unwrap(), s.phase);
+                if prev != s.phase {
+                    ap_follow_vpn(app, prev, s.phase);
+                }
                 static LAST: Mutex<String> = Mutex::new(String::new());
                 let key = format!("{}|{}|{}|{}", s.phase, s.detail, s.ip, s.error);
                 let mut last = LAST.lock().unwrap();
@@ -409,23 +537,33 @@ fn main() {
             }
         }
     });
-    let shared: Shared = Arc::new(AppState { data: Mutex::new(data), vpn });
+    let ap = ap::Ap::new();
+    let ap_view = ap.poll();
+    let shared: Shared = Arc::new(AppState {
+        data: Mutex::new(data),
+        vpn,
+        ap,
+        ap_view: Mutex::new(ap_view),
+        ap_auto: std::sync::atomic::AtomicBool::new(false),
+    });
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![
             get_state, get_log, connect, disconnect, select_profile, select_proxy, import_ovpn, save_profile, delete_profile, save_proxy,
-            delete_proxy, save_settings, install, kill_other, hide_window, quit_app
+            delete_proxy, save_settings, install, kill_other, hide_window, quit_app, ap_set, ap_config, ap_save, rename_client
         ])
         .setup(move |app| {
             let h = app.handle().clone();
             let _ = HANDLE.set(h.clone());
             {
                 let d = shared.data.lock().unwrap().clone();
-                tray::create(&h, &shared.vpn.snapshot(), &d)?;
+                let apv = shared.ap_view.lock().unwrap().clone();
+                tray::create(&h, &shared.vpn.snapshot(), &d, &apv)?;
             }
             serve_instance(h.clone(), listener);
+            spawn_ap_poller(h.clone(), shared.clone());
             if !start_hidden {
                 tray::show_main(&h);
             }
@@ -436,22 +574,14 @@ fn main() {
             }
             Ok(())
         })
-        .on_window_event(|w, ev| {
-            if let WindowEvent::CloseRequested { api, .. } = ev {
-                api.prevent_close();
-                let _ = w.hide();
-            }
-        })
         .build(tauri::generate_context!())
         .expect("error building OpenVPN GUI")
         .run(|app, ev| {
-            // session logout / SIGTERM through the event loop: take the tunnel down cleanly
-            if let tauri::RunEvent::ExitRequested { api, code, .. } = ev {
-                let st = app.state::<Shared>().inner().clone();
-                if code.is_none() && st.vpn.busy() {
-                    api.prevent_exit();
-                    quit(app.clone());
-                }
+            // Closing the window destroys it; with no windows left Tauri asks to exit with
+            // no code. We live in the tray: only `quit` (app.exit) really ends the app.
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = ev {
+                let _ = app;
+                api.prevent_exit();
             }
         });
 }

@@ -16,8 +16,15 @@ Ajustes → "Conectar al iniciar"). También puedes bajar el binario a mano desd
 
 ## Requisitos
 
-- `openvpn` ≥ 2.6 (probado con 2.7) — `sudo apt install openvpn`
-- polkit / `pkexec` y WebKitGTK 4.1 (vienen en Ubuntu de escritorio)
+- `openvpn` ≥ 2.6 (probado con 2.7)
+- polkit (`pkexec`), WebKitGTK 4.1 y libayatana-appindicator (bandeja)
+- Punto de acceso (opcional): NetworkManager y `dnsmasq`
+
+| Distro | Paquetes |
+|---|---|
+| Arch | `sudo pacman -S --needed openvpn webkit2gtk-4.1 libayatana-appindicator polkit dnsmasq` |
+| Ubuntu / Debian | `sudo apt install openvpn libwebkit2gtk-4.1-0 libayatana-appindicator3-1` (dnsmasq-base ya viene) |
+| Fedora | `sudo dnf install openvpn webkit2gtk4.1 libayatana-appindicator-gtk3 dnsmasq` |
 
 ## Uso
 
@@ -29,6 +36,18 @@ Ajustes → "Conectar al iniciar"). También puedes bajar el binario a mano desd
    o desde el menú de la bandeja; si hay túnel, reconecta con la nueva selección.
 4. **Conectar sin contraseña** (una vez): instala el binario en `/usr/local/bin` y una regla de
    polkit; a partir de ahí conectar no pide contraseña.
+
+### Punto de acceso
+
+Si hay NetworkManager y tarjeta Wi-Fi, aparece una tarjeta en la pantalla principal y una
+entrada en la bandeja para encender o apagar el punto de acceso. Si no existe ninguno, la
+app lo crea (nombre de red y clave). La vista de detalle muestra los clientes conectados
+con su nombre (el que mandan por DHCP, o el que les pongas), IP, señal, tiempo y lo que
+han bajado y subido desde que se encendió. Opcional en Ajustes: **Punto de acceso con la
+VPN** lo enciende al conectar y lo apaga al cortar (solo si lo encendió la app).
+
+Los clientes y sus bytes se leen del kernel (nl80211) sin root ni `iw`; encender, apagar y
+cambiar la red pasa por `nmcli`.
 
 Datos en `~/.config/openvpn-gui/data.json` (0600; mismo formato que la versión Go).
 

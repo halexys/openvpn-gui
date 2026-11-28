@@ -1,5 +1,6 @@
 //! Tray icon: a shield coloured by tunnel state, with connect/disconnect and proxy menu.
 
+use crate::ap::ApView;
 use crate::store::Data;
 use crate::vpn::Snapshot;
 use tauri::image::Image;
@@ -61,7 +62,7 @@ fn status_text(s: &Snapshot) -> String {
     }
 }
 
-fn menu<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data) -> tauri::Result<Menu<R>> {
+fn menu<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data, ap: &ApView) -> tauri::Result<Menu<R>> {
     let m = Menu::new(app)?;
     m.append(&MenuItem::with_id(app, "status", status_text(s), false, None::<&str>)?)?;
     let up = !matches!(s.phase, "idle" | "error");
@@ -72,17 +73,27 @@ fn menu<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data) -> tauri::Result
     for p in &d.proxies {
         m.append(&CheckMenuItem::with_id(app, format!("px:{}", p.id), &p.name, true, *cur == p.id, None::<&str>)?)?;
     }
+    if ap.available {
+        m.append(&PredefinedMenuItem::separator(app)?)?;
+        let n = ap.clients.iter().filter(|c| c.online).count();
+        let label = match (ap.active, n) {
+            (false, _) => "Punto de acceso".to_string(),
+            (true, 1) => "Punto de acceso · 1 cliente".to_string(),
+            (true, n) => format!("Punto de acceso · {n} clientes"),
+        };
+        m.append(&CheckMenuItem::with_id(app, "ap", label, true, ap.active, None::<&str>)?)?;
+    }
     m.append(&PredefinedMenuItem::separator(app)?)?;
     m.append(&MenuItem::with_id(app, "open", "Abrir ventana", true, None::<&str>)?)?;
     m.append(&MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?)?;
     Ok(m)
 }
 
-pub fn create<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data) -> tauri::Result<()> {
+pub fn create<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data, ap: &ApView) -> tauri::Result<()> {
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(shield(color(s.phase), s.phase == "connected"))
         .tooltip(format!("OpenVPN · {}", status_text(s)))
-        .menu(&menu(app, s, d)?)
+        .menu(&menu(app, s, d, ap)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, ev| crate::on_tray_menu(app, ev.id.as_ref()))
         .on_tray_icon_event(|t, ev| {
@@ -95,20 +106,42 @@ pub fn create<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data) -> tauri::
 }
 
 /// Rebuilds icon, tooltip and menu. Called only when phase/IP/proxies change.
-pub fn refresh<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data) {
+pub fn refresh<R: Runtime>(app: &AppHandle<R>, s: &Snapshot, d: &Data, ap: &ApView) {
     if let Some(t) = app.tray_by_id(TRAY_ID) {
         let _ = t.set_icon(Some(shield(color(s.phase), s.phase == "connected")));
         let _ = t.set_tooltip(Some(format!("OpenVPN · {}", status_text(s))));
-        if let Ok(m) = menu(app, s, d) {
+        if let Ok(m) = menu(app, s, d, ap) {
             let _ = t.set_menu(Some(m));
         }
     }
 }
 
+/// Shows the window, creating it if needed. The window is destroyed (not hidden) when
+/// closed, so WebKit's processes only exist while it is on screen. Main thread only.
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+        return;
+    }
+    let built = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
+        .title("OpenVPN")
+        .inner_size(400.0, 640.0)
+        .min_inner_size(360.0, 580.0)
+        .background_color(tauri::window::Color(0x0B, 0x0F, 0x14, 0xFF))
+        .build();
+    match built {
+        Ok(w) => {
+            let _ = w.set_focus();
+        }
+        Err(e) => eprintln!("window: {e}"),
+    }
+}
+
+/// Destroys the window (and with it the web view) instead of hiding it.
+pub fn close_main<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.destroy();
     }
 }
