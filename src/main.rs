@@ -7,6 +7,7 @@ mod ap;
 mod helper;
 mod ovpn;
 mod setup;
+mod split;
 mod store;
 mod tray;
 mod vpn;
@@ -68,7 +69,7 @@ fn refresh_tray(app: &AppHandle) {
 fn request(st: &AppState) -> Result<Request, String> {
     let d = st.data.lock().unwrap();
     let profile = d.current_profile().cloned().ok_or("No hay perfiles: importa un .ovpn")?;
-    Ok(Request { proxy: d.proxy(&d.last_proxy_id).cloned(), settings: d.settings.clone(), profile })
+    Ok(Request { proxy: d.proxy(&d.last_proxy_id).cloned(), settings: d.settings.clone(), split_known: d.split_known.clone(), profile })
 }
 
 pub fn on_tray_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
@@ -397,11 +398,55 @@ fn delete_proxy(app: AppHandle, st: State<Shared>, id: String) -> Result<View, S
     Ok(view(&st))
 }
 
+/// Changes the split list, saves it and, if a tunnel is up, applies it right away.
+fn split_change(st: &AppState, f: impl FnOnce(&mut Settings) -> Result<(), String>) -> Result<View, String> {
+    let spec = {
+        let mut d = st.data.lock().unwrap();
+        f(&mut d.settings)?;
+        let kept: Vec<String> = d.settings.split.clone();
+        d.split_known.retain(|k, _| kept.contains(k));
+        d.save()?;
+        vpn::split_spec(&d.settings, &d.split_known)
+    };
+    st.vpn.update_split(spec);
+    Ok(view(st))
+}
+
+#[tauri::command]
+fn split_add(st: State<Shared>, text: String) -> Result<View, String> {
+    let e = split::Entry::parse(&text).ok_or("Escribe un dominio (example.com) o un rango (203.0.113.0/24)")?;
+    split_change(&st, |s| {
+        let t = e.text();
+        if !s.split.contains(&t) {
+            s.split.push(t);
+        }
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn split_remove(st: State<Shared>, text: String) -> Result<View, String> {
+    split_change(&st, |s| {
+        s.split.retain(|x| *x != text);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn split_private(st: State<Shared>, on: bool) -> Result<View, String> {
+    split_change(&st, |s| {
+        s.split_private = on;
+        Ok(())
+    })
+}
+
 #[tauri::command]
 fn save_settings(st: State<Shared>, settings: Settings) -> Result<View, String> {
     {
         let mut d = st.data.lock().unwrap();
-        d.settings = settings;
+        // the split list has its own commands; a stale copy from the UI must not undo them
+        let (sp, pr) = (d.settings.split.clone(), d.settings.split_private);
+        d.settings = Settings { split: sp, split_private: pr, ..settings };
         d.save()?;
     }
     Ok(view(&st))
@@ -520,6 +565,20 @@ fn main() {
             Notice::Log(line) => {
                 let _ = app.emit("log", line);
             }
+            Notice::SplitIp(dom, ip) => {
+                let st = app.state::<Shared>();
+                let mut d = st.data.lock().unwrap();
+                if d.settings.split.contains(&dom) {
+                    let list = d.split_known.entry(dom).or_default();
+                    if !list.contains(&ip) {
+                        list.push(ip);
+                        if list.len() > 32 {
+                            list.remove(0);
+                        }
+                        let _ = d.save();
+                    }
+                }
+            }
             Notice::State(s) => {
                 let _ = app.emit("vpn", &s);
                 static PHASE: Mutex<&'static str> = Mutex::new("idle");
@@ -552,7 +611,8 @@ fn main() {
         .manage(shared.clone())
         .invoke_handler(tauri::generate_handler![
             get_state, get_log, connect, disconnect, select_profile, select_proxy, import_ovpn, save_profile, delete_profile, save_proxy,
-            delete_proxy, save_settings, install, kill_other, hide_window, quit_app, ap_set, ap_config, ap_save, rename_client
+            delete_proxy, save_settings, install, kill_other, hide_window, quit_app, ap_set, ap_config, ap_save, rename_client,
+            split_add, split_remove, split_private
         ])
         .setup(move |app| {
             let h = app.handle().clone();

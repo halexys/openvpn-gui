@@ -32,6 +32,10 @@
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M2 20h20"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></symbol>
+  <symbol id="i-range" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-racks" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></symbol>
 </svg>
 
@@ -144,6 +148,24 @@
   </div>
 </section>
 
+<!-- ============ split tunnel ============ -->
+<section id="v-split" class="view" hidden>
+  <header class="top">
+    <button class="icon-btn" data-back-to="settings" aria-label="Volver"><svg class="ic"><use href="#i-back"/></svg></button>
+    <span class="title">Por la red local</span>
+  </header>
+  <div class="sp-up" id="sp-up">
+    <svg class="ic"><use href="#i-home"/></svg>
+    <div class="sp-up-t"><span id="sp-link">—</span><span id="sp-now" class="mono"></span></div>
+  </div>
+  <form class="sp-add" id="sp-form">
+    <label>dominio o rango<input id="sp-in" class="mono" placeholder="example.com · 203.0.113.0/24" autocomplete="off" spellcheck="false"></label>
+    <button class="sp-plus" aria-label="Añadir"><svg class="ic"><use href="#i-plus"/></svg></button>
+  </form>
+  <div class="scroll sp-scroll"><div id="sp-list" class="cards"></div></div>
+  <label class="tg sp-priv"><svg class="ic muted"><use href="#i-racks"/></svg><span>Redes privadas <small class="mono">10 · 172.16 · 192.168</small></span><input type="checkbox" id="s-priv"></label>
+</section>
+
 <!-- ============ settings ============ -->
 <section id="v-settings" class="view" hidden>
   <header class="top">
@@ -167,6 +189,7 @@
       <label class="tg"><svg class="ic down"><use href="#i-globe"/></svg><span>DNS por el túnel <small class="mono">1.1.1.1 · 8.8.8.8</small></span><input type="checkbox" id="s-dns"></label>
       <label class="tg"><svg class="ic amber"><use href="#i-retry"/></svg><span>Reconectar solo</span><input type="checkbox" id="s-retry"></label>
       <label class="tg"><svg class="ic muted"><use href="#i-screen"/></svg><span>Conectar al abrir</span><input type="checkbox" id="s-auto"></label>
+      <button class="tg tg-link" id="b-split"><svg class="ic amber"><use href="#i-home"/></svg><span>Por la red local <small class="mono" id="split-sum"></small></span><svg class="ic muted"><use href="#i-next"/></svg></button>
       <label class="tg" id="tg-ap" hidden><svg class="ic ap-ic"><use href="#i-wifi"/></svg><span>Punto de acceso con la VPN</span><input type="checkbox" id="s-ap"></label>
     </div>
 

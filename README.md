@@ -51,6 +51,16 @@ cambiar la red pasa por `nmcli`.
 
 Datos en `~/.config/openvpn-gui/data.json` (0600; mismo formato que la versión Go).
 
+## Por la red local (split tunnel)
+
+En **Ajustes → Por la red local** se apuntan dominios (`example.com`, incluye subdominios) y rangos (`203.0.113.0/24`) que no deben pasar por la VPN, más un interruptor para las redes privadas (10/8, 172.16/12, 192.168/16).
+
+- Los dominios se preguntan al DNS de la red local (la conexión que tenía la ruta por defecto antes de la VPN, p. ej. `eno1`) y el resto al de la VPN. Funciona también para direcciones públicas que solo se alcanzan desde la red interna.
+- Cada IP que devuelve el DNS local para esos dominios recibe una ruta directa por esa conexión. Las IPs aprendidas se recuerdan para la siguiente vez.
+- Se aplica al momento si la VPN está conectada y se deshace al desconectar (vive en el helper, como el túnel). Vale también para los clientes del punto de acceso.
+- Necesita **systemd-resolved** para el DNS por dominio y los subdominios. Sin él, solo se desvían las IPs que el DNS local da para el dominio y para `www.` (se vuelve a consultar cada 5 minutos).
+- Una página que abras por primera vez en un subdominio nuevo puede fallar una vez si conecta antes de que se ponga la ruta. Si pasa, recárgala.
+
 ## Cómo funciona
 
 - La interfaz corre como tu usuario, nunca como root.

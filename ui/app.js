@@ -132,7 +132,7 @@ function applyView(v) {
   snap = v.snap; data = v.data;
   sys = { installed: v.installed, outdated: v.outdated, others: v.others };
   if (v.ap) ap = v.ap;
-  renderSnap(); renderChips(); renderSettings(); renderAp(); tick();
+  renderSnap(); renderChips(); renderSettings(); renderAp(); renderSplit(); tick();
 }
 
 $("ring").onclick = () => {
@@ -144,16 +144,18 @@ $("ring").onclick = () => {
 
 // ---------- views ----------
 function openView(name) {
-  for (const v of ["main", "log", "settings", "ap"]) $("v-" + v).hidden = v !== name;
+  for (const v of ["main", "log", "settings", "ap", "split"]) $("v-" + v).hidden = v !== name;
   if (name === "log") loadLog();
   if (name === "ap") loadApConfig();
 }
 document.querySelectorAll("[data-back]").forEach((b) => (b.onclick = () => openView("main")));
+document.querySelectorAll("[data-back-to]").forEach((b) => (b.onclick = () => openView(b.dataset.backTo)));
 $("b-log").onclick = () => openView("log");
 $("b-settings").onclick = () => openView("settings");
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!$("sheet").hidden) closeSheet();
+  else if (!$("v-split").hidden) openView("settings");
   else if ($("v-main").hidden) openView("main");
 });
 
@@ -501,6 +503,7 @@ listen("vpn", (e) => {
   snap = e.payload;
   renderSnap();
   if (!$("v-ap").hidden) renderAp();
+  renderSplit();
   if (prev !== snap.phase) {
     tick();
     // phase changed: other openvpn processes / install state may have changed too
@@ -511,6 +514,49 @@ listen("log", (e) => appendLog(e.payload));
 listen("ap", (e) => { ap = e.payload; renderAp(); });
 listen("toast", (e) => toast(String(e.payload)));
 listen("ap-setup", () => { openView("ap"); editNetwork(true); });
-listen("data", (e) => { data = e.payload; renderChips(); renderSettings(); renderAp(); });
+listen("data", (e) => { data = e.payload; renderChips(); renderSettings(); renderAp(); renderSplit(); });
+
+// ---------- split tunnel ----------
+const isNet = (t) => /^\d+\.\d+\.\d+\.\d+(\/\d+)?$/.test(t);
+function renderSplit() {
+  const s = data.settings || {};
+  const list = s.split || [];
+  const v = snap.split || {};
+  const n = list.length + (s.split_private ? 1 : 0);
+  $("split-sum").textContent = [list[0] && (list.length > 1 ? `${list[0]} +${list.length - 1}` : list[0]), s.split_private && "privadas"].filter(Boolean).join(" · ");
+  const up = $("sp-up");
+  const live = snap.phase === "connected" || snap.phase === "reconnecting" || snap.phase === "connecting";
+  up.classList.toggle("off", !v.mode);
+  up.classList.toggle("err", !!v.error);
+  if (v.mode) {
+    $("sp-link").textContent = v.dev + (v.dns ? " · DNS " + v.dns.split(" ")[0] : "");
+    $("sp-now").textContent = v.error ? v.error
+      : v.mode === "basic" ? `${v.ips} IPs desviadas · sin systemd-resolved: sin subdominios`
+      : `${v.ips} IPs desviadas ahora`;
+  } else {
+    $("sp-link").textContent = live && n ? "aplicando…" : "Se aplica al conectar";
+    $("sp-now").textContent = n ? "" : "todo va por la VPN";
+  }
+  $("sp-list").replaceChildren(...(list.length ? list.map((t) => {
+    const net = isNet(t);
+    const c = (v.per || {})[t];
+    const meta = net ? (t.includes("/") ? "rango" : "IP") : "y subdominios" + (v.mode ? ` · ${c || 0} IPs` : "");
+    return h("div", { class: "card" },
+      icon(net ? "range" : "globe", "sp-ic"),
+      h("div", { class: "card-main" }, h("span", { class: "card-name sp-name" }, t), h("span", { class: "card-meta mono" }, meta)),
+      h("button", { class: "icon-btn", "aria-label": "Quitar " + t, onclick: async () => applyView(await call("split_remove", { text: t })) }, icon("trash")));
+  }) : [h("div", { class: "empty" }, "Nada todavía: todo va por la VPN")]));
+  $("s-priv").checked = !!s.split_private;
+}
+$("b-split").onclick = () => openView("split");
+$("sp-in").oninput = () => $("sp-in").classList.remove("bad");
+$("sp-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const t = $("sp-in").value.trim();
+  if (!t) return;
+  try { applyView(await call("split_add", { text: t })); $("sp-in").value = ""; }
+  catch { $("sp-in").classList.add("bad"); }
+};
+$("s-priv").onchange = async (e) => applyView(await call("split_private", { on: e.target.checked }));
 
 invoke("get_state").then(applyView);

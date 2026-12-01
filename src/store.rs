@@ -41,11 +41,15 @@ pub struct Settings {
     pub connect_on_start: bool,
     /// turn the Wi-Fi access point on when the VPN connects (and off when the user cuts it)
     pub ap_with_vpn: bool,
+    /// "Por la red local": domains (with subdomains) and IPv4 ranges that skip the VPN
+    pub split: Vec<String>,
+    /// 10/8, 172.16/12 and 192.168/16 skip the VPN too
+    pub split_private: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { dns_override: true, auto_reconnect: true, connect_on_start: false, ap_with_vpn: false }
+        Settings { dns_override: true, auto_reconnect: true, connect_on_start: false, ap_with_vpn: false, split: vec![], split_private: false }
     }
 }
 
@@ -59,6 +63,8 @@ pub struct Data {
     pub settings: Settings,
     /// names the user gave to access-point clients, by MAC
     pub client_names: std::collections::HashMap<String, String>,
+    /// addresses seen for each split domain, routed from the start of the next session
+    pub split_known: std::collections::HashMap<String, Vec<String>>,
 }
 
 fn path() -> PathBuf {

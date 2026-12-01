@@ -274,7 +274,7 @@ fn if_ipv4(ifname: &str) -> Option<Ipv4Addr> {
     }
 }
 
-fn dns_name(msg: &[u8], mut i: usize) -> Option<(String, usize)> {
+pub(crate) fn dns_name(msg: &[u8], mut i: usize) -> Option<(String, usize)> {
     let mut out = String::new();
     let mut end = None;
     let mut hops = 0;

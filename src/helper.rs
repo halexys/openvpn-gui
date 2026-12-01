@@ -9,6 +9,7 @@
 //! PDEATHSIG, so killing the helper itself takes openvpn down too. No orphans.
 
 use crate::ovpn;
+use crate::split;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
@@ -57,10 +58,13 @@ pub fn run() -> i32 {
     if input.read_line(&mut first).unwrap_or(0) == 0 {
         return 0;
     }
-    let cfg = match serde_json::from_str::<serde_json::Value>(&first)
-        .ok()
-        .and_then(|v| v.get("config").and_then(|c| c.as_str()).map(str::to_string))
-    {
+    let req = serde_json::from_str::<serde_json::Value>(&first).ok();
+    let split_spec: split::Spec = req
+        .as_ref()
+        .and_then(|v| v.get("split").cloned())
+        .and_then(|s| serde_json::from_value(s).ok())
+        .unwrap_or_default();
+    let cfg = match req.as_ref().and_then(|v| v.get("config").and_then(|c| c.as_str()).map(str::to_string)) {
         Some(c) => c,
         None => {
             emit(&out, 'H', "error bad request");
@@ -110,6 +114,18 @@ pub fn run() -> i32 {
         return 3;
     }
 
+    // split tunnel: routes and DNS domains on the local uplink, undone when we leave
+    let split_emit: Arc<dyn Fn(&str) + Send + Sync> = {
+        let o = out.clone();
+        Arc::new(move |l: &str| emit(&o, 'H', l))
+    };
+    let split = Arc::new(Mutex::new(split::Split::start(split_spec, split_emit.clone())));
+    let split_down = |s: &Mutex<Option<Arc<split::Split>>>| {
+        if let Some(x) = s.lock().unwrap().take() {
+            x.cleanup();
+        }
+    };
+
     let mut cmd = Command::new(bin);
     cmd.arg("--config")
         .arg(&cfg_path)
@@ -135,6 +151,7 @@ pub fn run() -> i32 {
         Ok(c) => c,
         Err(e) => {
             emit(&out, 'H', &format!("error spawn openvpn: {e}"));
+            split_down(&split);
             let _ = std::fs::remove_dir_all(&dir);
             return 3;
         }
@@ -158,8 +175,10 @@ pub fn run() -> i32 {
     {
         let out = out.clone();
         let dir = dir.clone();
+        let split = split.clone();
         std::thread::spawn(move || {
             let st = child.wait();
+            split_down(&split);
             let code = st.ok().and_then(|s| s.code()).unwrap_or(-1);
             emit(&out, 'H', &format!("exit {code}"));
             let _ = std::fs::remove_dir_all(&dir);
@@ -197,6 +216,13 @@ pub fn run() -> i32 {
         match input.read_line(&mut line) {
             Ok(0) | Err(_) => break,
             Ok(_) => {
+                // "#split {json}": new split-tunnel list while connected (not for openvpn)
+                if let Some(js) = line.strip_prefix("#split ") {
+                    let spec = serde_json::from_str(js.trim()).unwrap_or_default();
+                    split_down(&split);
+                    *split.lock().unwrap() = split::Split::start(spec, split_emit.clone());
+                    continue;
+                }
                 if let Some(w) = mgmt_w.as_mut() {
                     if w.write_all(line.as_bytes()).is_err() {
                         mgmt_w = None;
@@ -222,6 +248,7 @@ pub fn run() -> i32 {
     }
     // the reaper thread exits the process once openvpn is gone
     std::thread::sleep(Duration::from_secs(2));
+    split_down(&split);
     let _ = std::fs::remove_dir_all(&dir);
     0
 }

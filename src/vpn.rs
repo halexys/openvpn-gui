@@ -33,6 +33,21 @@ pub struct Snapshot {
     pub tx_rate: f64,
     pub profile_id: String,
     pub proxy_id: String,
+    pub split: SplitView,
+}
+
+/// What the helper reports about the split tunnel of this session.
+#[derive(Serialize, Clone, Default, PartialEq, Debug)]
+pub struct SplitView {
+    /// "" (off), "resolved", "basic" (no systemd-resolved) or "nets" (only ranges)
+    pub mode: String,
+    pub dev: String,
+    pub gw: String,
+    pub dns: String,
+    /// addresses routed for each domain right now
+    pub per: std::collections::BTreeMap<String, u32>,
+    pub ips: u32,
+    pub error: String,
 }
 
 #[derive(Clone)]
@@ -40,11 +55,24 @@ pub struct Request {
     pub profile: Profile,
     pub proxy: Option<Proxy>,
     pub settings: Settings,
+    pub split_known: std::collections::HashMap<String, Vec<String>>,
+}
+
+impl Request {
+    pub fn split_spec(&self) -> serde_json::Value {
+        split_spec(&self.settings, &self.split_known)
+    }
+}
+
+pub fn split_spec(s: &Settings, known: &std::collections::HashMap<String, Vec<String>>) -> serde_json::Value {
+    serde_json::json!({ "entries": s.split, "private": s.split_private, "known": known })
 }
 
 pub enum Notice {
     State(Snapshot),
     Log(String),
+    /// a split domain resolved to a new address: (domain, ip)
+    SplitIp(String, String),
 }
 
 struct Session {
@@ -293,7 +321,7 @@ impl Vpn {
             }
         };
         let mut stdin = child.stdin.take();
-        let first = serde_json::json!({ "config": cfg }).to_string();
+        let first = serde_json::json!({ "config": cfg, "split": req.split_spec() }).to_string();
         if let Some(w) = stdin.as_mut() {
             let _ = w.write_all(first.as_bytes());
             let _ = w.write_all(b"\n");
@@ -392,8 +420,53 @@ impl Vpn {
             }
             "dropped" => Self::push_log(i, n, format!("ignoradas en el .ovpn por seguridad: {rest}")),
             "exit" => Self::push_log(i, n, format!("openvpn terminó ({rest})")),
+            "split" => Self::on_split(i, n, rest),
             _ => {}
         }
+    }
+
+    fn on_split(i: &mut Inner, n: &mut Vec<Notice>, rest: &str) {
+        let (word, rest) = rest.split_once(' ').unwrap_or((rest, ""));
+        let v = &mut i.snap.split;
+        match word {
+            "on" => {
+                let f: Vec<&str> = rest.split(' ').collect();
+                let get = |k: usize| f.get(k).copied().filter(|x| *x != "-").unwrap_or("").to_string();
+                let error = std::mem::take(&mut v.error);
+                *v = SplitView { dev: get(0), gw: get(1), dns: get(2).replace(',', " "), mode: get(3), error, ..Default::default() };
+                let msg = format!("── red local: {} vía {} · DNS {}", v.dev, v.gw, v.dns);
+                Self::push_log(i, n, msg);
+            }
+            "off" => *v = SplitView::default(),
+            "ip" => {
+                if let Some((dom, ip)) = rest.split_once(' ') {
+                    *v.per.entry(dom.to_string()).or_default() += 1;
+                    v.ips += 1;
+                    n.push(Notice::SplitIp(dom.to_string(), ip.to_string()));
+                    Self::push_log(i, n, format!("red local: {dom} → {ip}"));
+                }
+            }
+            "error" | "warn" => {
+                if word == "error" {
+                    v.error = rest.chars().take(80).collect();
+                }
+                Self::push_log(i, n, format!("red local: {rest}"));
+            }
+            _ => {}
+        }
+        n.push(Notice::State(i.snap.clone()));
+    }
+
+    /// New split list while a session is up: the helper re-applies it right away.
+    pub fn update_split(&self, spec: serde_json::Value) {
+        let mut i = self.inner.lock().unwrap();
+        if let Some(w) = i.want.as_mut() {
+            if let Some(e) = spec.get("entries").and_then(|e| serde_json::from_value(e.clone()).ok()) {
+                w.settings.split = e;
+            }
+            w.settings.split_private = spec.get("private").and_then(|p| p.as_bool()).unwrap_or(false);
+        }
+        Self::send(&mut i, &format!("#split {spec}\n"));
     }
 
     fn on_mgmt(&self, i: &mut Inner, n: &mut Vec<Notice>, body: &str) {
