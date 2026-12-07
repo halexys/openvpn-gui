@@ -83,7 +83,7 @@ const ICON_PNG: &[u8] = include_bytes!("../icons/icon.png");
 
 /// Menu entry and its icon for the user (no root needed). Rewritten on every start
 /// while installed, so updates of the binary refresh them.
-pub fn write_desktop_entry() {
+pub fn write_desktop_entry(autostart: bool) {
     let Some(home) = std::env::var_os("HOME") else { return };
     let icons = Path::new(&home).join(".local/share/icons/hicolor/256x256/apps");
     let _ = fs::create_dir_all(&icons);
@@ -101,12 +101,23 @@ pub fn write_desktop_entry() {
             icon.display()
         ),
     );
-    // start with the session, hidden in the tray; it never connects by itself unless the
-    // user turns on "conectar al iniciar"
+    set_autostart(autostart);
+}
+
+/// Start with the session, hidden in the tray (it never connects by itself unless the
+/// user turns on "conectar al abrir"). Off removes the entry.
+pub fn set_autostart(on: bool) {
+    let Some(home) = std::env::var_os("HOME") else { return };
     let auto = Path::new(&home).join(".config/autostart");
+    let file = auto.join("openvpn-gui.desktop");
+    if !on {
+        let _ = fs::remove_file(&file);
+        return;
+    }
+    let icon = Path::new(&home).join(".local/share/icons/hicolor/256x256/apps/openvpn-gui.png");
     let _ = fs::create_dir_all(&auto);
     let _ = fs::write(
-        auto.join("openvpn-gui.desktop"),
+        &file,
         format!(
             "[Desktop Entry]\nType=Application\nName=OpenVPN GUI\nExec={INSTALLED} --tray\nIcon={}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
             icon.display()

@@ -244,13 +244,14 @@ function renderSettings() {
   $("s-retry").checked = !!s.auto_reconnect;
   $("s-auto").checked = !!s.connect_on_start;
   $("s-ap").checked = !!s.ap_with_vpn;
+  $("s-boot").checked = s.autostart !== false;
   $("tg-ap").hidden = !ap.available;
   const ib = $("b-install");
   ib.classList.toggle("ok", sys.installed && !sys.outdated);
   $("install-text").textContent = sys.outdated ? "Instalar versión nueva" : sys.installed ? "Sin contraseña ✓" : "Conectar sin contraseña";
 }
 
-for (const [id, key] of [["s-dns", "dns_override"], ["s-retry", "auto_reconnect"], ["s-auto", "connect_on_start"], ["s-ap", "ap_with_vpn"]]) {
+for (const [id, key] of [["s-dns", "dns_override"], ["s-retry", "auto_reconnect"], ["s-auto", "connect_on_start"], ["s-ap", "ap_with_vpn"], ["s-boot", "autostart"]]) {
   $(id).onchange = async (e) => {
     const settings = { ...data.settings, [key]: e.target.checked };
     applyView(await call("save_settings", { settings }));

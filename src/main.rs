@@ -448,6 +448,9 @@ fn save_settings(st: State<Shared>, settings: Settings) -> Result<View, String> 
         let (sp, pr) = (d.settings.split.clone(), d.settings.split_private);
         d.settings = Settings { split: sp, split_private: pr, ..settings };
         d.save()?;
+        if setup::installed() {
+            setup::set_autostart(d.settings.autostart);
+        }
     }
     Ok(view(&st))
 }
@@ -472,8 +475,8 @@ async fn install(app: AppHandle) -> Result<View, String> {
         Some(126) | Some(127) => return Err("Permiso denegado".into()),
         _ => return Err(String::from_utf8_lossy(&out.stderr).trim().to_string()),
     }
-    setup::write_desktop_entry();
     let st = app.state::<Shared>().inner().clone();
+    setup::write_desktop_entry(st.data.lock().unwrap().settings.autostart);
     Ok(view(&st))
 }
 
@@ -553,10 +556,10 @@ fn main() {
     let start_hidden = args.iter().any(|a| a == "--tray");
     let Some(listener) = claim_instance(!start_hidden) else { return };
 
-    if setup::installed() {
-        setup::write_desktop_entry();
-    }
     let data = Data::load();
+    if setup::installed() {
+        setup::write_desktop_entry(data.settings.autostart);
+    }
     let auto = data.settings.connect_on_start && data.current_profile().is_some();
 
     let vpn = Vpn::new(|n| {

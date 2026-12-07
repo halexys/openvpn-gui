@@ -45,11 +45,13 @@ pub struct Settings {
     pub split: Vec<String>,
     /// 10/8, 172.16/12 and 192.168/16 skip the VPN too
     pub split_private: bool,
+    /// start with the session, hidden in the tray
+    pub autostart: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { dns_override: true, auto_reconnect: true, connect_on_start: false, ap_with_vpn: false, split: vec![], split_private: false }
+        Settings { dns_override: true, auto_reconnect: true, connect_on_start: false, ap_with_vpn: false, split: vec![], split_private: false, autostart: true }
     }
 }
 
